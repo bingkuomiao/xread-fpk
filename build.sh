@@ -18,6 +18,9 @@
 #   XREAD_VERSION=1.0.48.102 ./build.sh  # 指定版本（写入 manifest / 前端版本号检查 / 文件名）
 #   XREAD_PORT=7778 ./build.sh          # 指定服务端口
 #   XREAD_OUT=/path ./build.sh          # 指定产物输出目录
+#   XREAD_ARCH=amd64 ./build.sh         # 只出 X86 精简飞牛包（后缀 -amd64，跳过 WSL2）
+#   XREAD_ARCH=arm64 ./build.sh         # 只出 ARM 精简飞牛包（后缀 -arm64，跳过 WSL2）
+#   XREAD_ARCH=all   ./build.sh         # 默认：双架构通用包 + WSL2
 #
 # 相关环境变量：
 #   XREAD_SRC   xread 仓库本地路径        （默认 ../xread）
@@ -38,6 +41,14 @@ VERSION="${XREAD_VERSION:-1.0.48.102}"
 PORT="${XREAD_PORT:-7777}"
 OUT_DIR="${XREAD_OUT:-$ROOT/dist}"
 FNPACK="$ROOT/tools/fnpack"
+# 目标架构：all=双架构通用包；amd64/arm64=单架构精简包（飞牛分架构出包用）
+TARGET_ARCH="${XREAD_ARCH:-all}"
+case "$TARGET_ARCH" in
+    all)   ARCH_LIST="amd64 arm64" ;;
+    amd64) ARCH_LIST="amd64" ;;
+    arm64) ARCH_LIST="arm64" ;;
+    *) echo "错误：XREAD_ARCH 必须是 all/amd64/arm64，当前 '$TARGET_ARCH'" >&2; exit 1 ;;
+esac
 DO_PULL=0
 FETCH_BACKEND=0
 SKIP_FE="${SKIP_FE:-}"
@@ -71,8 +82,18 @@ log "检查源码与工具"
 [ -d "$XREAD_SRC/frontend/src" ]    || die "找不到 XRead 前端源码: $XREAD_SRC/frontend/src"
 [ -f "$XREAD_SRC/frontend/package.json" ] || die "找不到 $XREAD_SRC/frontend/package.json"
 [ -f "$KINDLE_SRC/index.html" ]      || die "找不到 XRead-kindle 前端: $KINDLE_SRC/index.html"
-[ -f "$ROOT/backend/xread-amd64" ]   || die "缺少后端二进制基线: backend/xread-amd64"
-[ -f "$ROOT/backend/xread-arm64" ]   || die "缺少后端二进制基线: backend/xread-arm64"
+for A in $ARCH_LIST; do
+    [ -f "$ROOT/backend/xread-$A" ] || die "缺少后端二进制基线: backend/xread-$A"
+done
+# 后端二进制新鲜度：防止源码已加新接口、二进制还是旧版（打出来会 404）。
+# 逐条比对源码路由与二进制内字符串常量；缺失即中止出包。详见 tests/backend-freshness.sh。
+if [ -f "$ROOT/tests/backend-freshness.sh" ]; then
+    log "校验后端二进制与源码同步（路由覆盖）"
+    XREAD_SRC="$XREAD_SRC" BACKEND_DIR="$ROOT/backend" bash "$ROOT/tests/backend-freshness.sh" \
+        || die "后端二进制与源码不同步（疑似旧版），请先重新编译再出包"
+else
+    echo "警告: 缺少 tests/backend-freshness.sh，跳过二进制新鲜度校验" >&2
+fi
 [ -x "$FNPACK" ]                     || die "缺少打包器: tools/fnpack"
 command -v node >/dev/null || die "缺少 node"
 command -v npm  >/dev/null || die "缺少 npm"
@@ -123,9 +144,22 @@ cp "$ROOT/manifest" "$ROOT/ICON.PNG" "$ROOT/ICON_256.PNG" "$STAGE/"
 cp -a "$ROOT/config/."  "$STAGE/config/"
 cp -a "$ROOT/cmd/."     "$STAGE/cmd/"
 cp -a "$ROOT/wizard/."  "$STAGE/wizard/"
-# 后端二进制（已验证静态 ELF 基线）
-cp "$ROOT/backend/xread-amd64" "$STAGE/app/bin/xread-amd64"
-cp "$ROOT/backend/xread-arm64" "$STAGE/app/bin/xread-arm64"
+# 后端二进制（已验证静态 ELF 基线）——按目标架构复制
+for A in $ARCH_LIST; do
+    cp "$ROOT/backend/xread-$A" "$STAGE/app/bin/xread-$A"
+done
+# 静态 ffmpeg（视频下载 m3u8→mp4 转换用，放同 bin/ 目录供后端 current_exe() 定位）
+# 缺失时给出警告但继续打包（视频下载功能将降级为"需服务端系统 ffmpeg"）。
+for FFARCH in $ARCH_LIST; do
+    FFSRC="$ROOT/backend/ffmpeg/ffmpeg-${FFARCH}"
+    if [ -f "$FFSRC" ]; then
+        cp "$FFSRC" "$STAGE/app/bin/ffmpeg-${FFARCH}"
+        chmod +x "$STAGE/app/bin/ffmpeg-${FFARCH}"
+        log "内置 ffmpeg-${FFARCH}: $(du -h "$FFSRC" | cut -f1)"
+    else
+        echo "警告: 缺少 $FFSRC，FPK 将不含内置 ffmpeg（视频下载转换依赖系统 ffmpeg）" >&2
+    fi
+done
 # 桌面入口壳：app/ui/config + 图标
 cp -a "$ROOT/app/ui/." "$STAGE/app/ui/"
 # Vue3 前端 -> app/web/dist
@@ -182,16 +216,17 @@ PY
 
 # ---------- 5. 校验 ----------
 log "校验产物"
-python3 - "$STAGE" "$VERSION" <<'PY'
+python3 - "$STAGE" "$VERSION" "$ARCH_LIST" <<'PY'
 import json, pathlib, re, struct, subprocess, sys
 stage, version = pathlib.Path(sys.argv[1]), sys.argv[2]
+arch_list = sys.argv[3].split()
 required = ['manifest','ICON.PNG','ICON_256.PNG','BUILD_INFO',
             'config/privilege','config/resource','cmd/main','cmd/_write_env.sh',
             'wizard/install','wizard/config','app/ui/config',
             'app/ui/images/icon_64.png','app/ui/images/icon_256.png',
-            'app/bin/xread-amd64','app/bin/xread-arm64',
             'app/web/dist/index.html',
             'app/web/dist/xread/index.html']
+required += [f'app/bin/xread-{a}' for a in arch_list]
 for r in required:
     if not (stage / r).is_file():
         raise SystemExit(f'缺少必需文件: {r}')
@@ -209,10 +244,11 @@ all_js = ''.join(p.read_text(encoding='utf-8') for p in (stage/'app/web/dist/ass
 if f'v{version}' not in all_js:
     raise SystemExit(f'前端产物找不到 v{version}（版本号未注入设置页）')
 
-# 双架构静态 ELF
-for a, machine in [('amd64',62),('arm64',183)]:
+# 目标架构静态 ELF
+machine_of = {'amd64': 62, 'arm64': 183}
+for a in arch_list:
     b = (stage/'app'/'bin'/f'xread-{a}').read_bytes()
-    if b[:4] != b'\x7fELF' or struct.unpack_from('<H', b, 18)[0] != machine:
+    if b[:4] != b'\x7fELF' or struct.unpack_from('<H', b, 18)[0] != machine_of[a]:
         raise SystemExit(f'ELF 架构错误: {a}')
     if 'INTERP' in subprocess.run(['readelf','-l',str(stage/'app'/'bin'/f'xread-{a}')],
                                    capture_output=True,text=True).stdout:
@@ -233,7 +269,11 @@ log "fnpack build"
 FPK="$(find "$STAGE" -maxdepth 1 -name '*.fpk' -type f | head -n1)"
 [ -n "$FPK" ] || die "fnpack 未生成 fpk"
 mkdir -p "$OUT_DIR"
-DEST="$OUT_DIR/xread-native-${VERSION}.fpk"
+if [ "$TARGET_ARCH" = "all" ]; then
+    DEST="$OUT_DIR/xread-native-${VERSION}.fpk"
+else
+    DEST="$OUT_DIR/xread-native-${VERSION}-${TARGET_ARCH}.fpk"
+fi
 cp "$FPK" "$DEST"
 echo
 echo "========== FPK 完成 =========="
@@ -243,7 +283,9 @@ echo "产物: $DEST ($(du -h "$DEST" | cut -f1))"
 # 复用同一批原料：backend/ 二进制 + frontend-dist/ 前端 + KINDLE_SRC Kindle 前端。
 # 约定：后续每次新版本更新，同时给出 .fpk 与 wsl2 .tar.gz 两个包。
 WSL2_SCRIPT="$ROOT/scripts/build-wsl2-package.sh"
-if [ "${SKIP_WSL2:-0}" = 1 ]; then
+if [ "$TARGET_ARCH" != "all" ]; then
+    log "单架构模式（$TARGET_ARCH）：跳过 WSL2 包（WSL2 仅随 all 模式产出）"
+elif [ "${SKIP_WSL2:-0}" = 1 ]; then
     log "SKIP_WSL2=1：跳过 WSL2 包"
 elif [ ! -f "$WSL2_SCRIPT" ]; then
     echo "警告：缺少 $WSL2_SCRIPT，跳过 WSL2 包" >&2
@@ -261,5 +303,7 @@ fi
 echo
 echo "========== 完成 =========="
 echo "FPK  : $DEST ($(du -h "$DEST" | cut -f1))"
-[ "${SKIP_WSL2:-0}" = 1 ] || echo "WSL2 : $OUT_DIR/xread-wsl2-${VERSION}.tar.gz ($(du -h "$OUT_DIR/xread-wsl2-${VERSION}.tar.gz" 2>/dev/null | cut -f1))"
+if [ "$TARGET_ARCH" = "all" ] && [ "${SKIP_WSL2:-0}" != 1 ]; then
+    echo "WSL2 : $OUT_DIR/xread-wsl2-${VERSION}.tar.gz ($(du -h "$OUT_DIR/xread-wsl2-${VERSION}.tar.gz" 2>/dev/null | cut -f1))"
+fi
 echo "源码: xread@${XREAD_COMMIT:0:12} + xread-kindle@${KINDLE_COMMIT:0:12}"

@@ -13,6 +13,7 @@
 #   T9 挂载点唯一性    Kindle 静态前端只有 /xread 单一挂载点，无 app/kindle 副本回归
 #   T10 后端二进制     双架构静态 ELF、可执行
 #   T11 kindle 兼容性  调用 tests/kindle-compat.sh（ES5/UA/对接契约/配置/版本自洽）
+#   T12 后端二进制新鲜度  backend 二进制含源码全部路由（防止误用旧二进制导致接口 404）
 #
 # 用法：bash tests/run-tests.sh
 # 退出码：0 全部通过；1 有失败。
@@ -274,6 +275,46 @@ if [ -f tests/kindle-compat.sh ]; then
     [ $? -eq 0 ] && ok "Kindle 兼容性检查全部通过" || bad "Kindle 兼容性检查存在失败项"
 else
     bad "缺少 tests/kindle-compat.sh"
+fi
+
+# ---------- T12 后端二进制新鲜度 ----------
+# 防止「源码已加新接口、backend 二进制还是旧的」——旧包打上去会 404，
+# 但 T10 的 ELF/可执行检查发现不了。逐条比对源码路由与二进制内字符串常量。
+sec "T12 后端二进制新鲜度（防误用旧二进制）"
+if [ -f tests/backend-freshness.sh ]; then
+    # 12a 正向：当前 backend 二进制应与源码同步
+    FRESH_OUT=$(bash tests/backend-freshness.sh 2>&1); FRESH_RC=$?
+    if [ $FRESH_RC -eq 0 ]; then
+        ok "backend 二进制含源码全部路由（未误用旧二进制）"
+    else
+        bad "backend 二进制疑似旧版（路由缺失）"
+        echo "$FRESH_OUT" | sed 's/^/       /'
+    fi
+    # 12b 负向自检：用 fixture 造一个「缺 3 条路由的旧二进制」，确认检测会失败。
+    #      这条用例证明防护本身有效——否则哪天检测逻辑被改坏也不会被发现。
+    FX="$TMP/freshness"
+    mkdir -p "$FX/src/src/api" "$FX/fresh" "$FX/stale"
+    python3 - "$FX" <<'PY'
+import sys
+d = sys.argv[1]
+routes = ["/reader3/fakeRoute%03d" % i for i in range(60)]
+open(d + "/src/src/api/router.rs", "w", encoding="utf-8").write(
+    "fn build_router() {\n" + "\n".join('    .route("%s", get(h));' % r for r in routes) + "\n}\n")
+fresh = "".join(r + "\x00" for r in routes).encode()
+stale = "".join(r + "\x00" for r in routes[:-3]).encode()  # 旧二进制缺最后 3 条路由
+for sub, blob in (("fresh", fresh), ("stale", stale)):
+    for arch in ("xread-amd64", "xread-arm64"):
+        open("%s/%s/%s" % (d, sub, arch), "wb").write(blob)
+PY
+    XREAD_SRC="$FX/src" BACKEND_DIR="$FX/fresh" bash tests/backend-freshness.sh >/dev/null 2>&1; RC_FRESH=$?
+    XREAD_SRC="$FX/src" BACKEND_DIR="$FX/stale" bash tests/backend-freshness.sh >/dev/null 2>&1; RC_STALE=$?
+    if [ "$RC_FRESH" -eq 0 ] && [ "$RC_STALE" -eq 1 ]; then
+        ok "新鲜度检测自检：同步二进制通过、缺 3 路由的旧二进制被拒（防护有效）"
+    else
+        bad "新鲜度检测自检失败（同步 rc=$RC_FRESH 期望0；旧版 rc=$RC_STALE 期望1）"
+    fi
+else
+    bad "缺少 tests/backend-freshness.sh"
 fi
 
 # ---------- 汇总 ----------

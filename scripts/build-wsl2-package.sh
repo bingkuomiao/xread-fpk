@@ -49,6 +49,19 @@ for f in xread-amd64 xread-arm64; do
   file "$ROOT_DIR/bin/$f" | grep -q 'static'     || { echo "ERROR: $f 不是静态链接"; exit 1; }
 done
 
+# ---------- 1b. 静态 ffmpeg（视频下载 m3u8→mp4 用，与后端同目录）----------
+FF_DIR="${FFMPEG_DIR:-$REPO_ROOT/backend/ffmpeg}"
+for FFARCH in amd64 arm64; do
+  FFSRC="$FF_DIR/ffmpeg-${FFARCH}"
+  if [ -f "$FFSRC" ]; then
+    cp "$FFSRC" "$ROOT_DIR/bin/ffmpeg-${FFARCH}"
+    chmod +x "$ROOT_DIR/bin/ffmpeg-${FFARCH}"
+    echo "==> 内置 ffmpeg-${FFARCH}: $(du -h "$FFSRC" | cut -f1)"
+  else
+    echo "==> 警告: 缺少 $FFSRC，WSL2 包将不含内置 ffmpeg（视频下载转换依赖系统 ffmpeg）" >&2
+  fi
+done
+
 # ---------- 2. Vue3 前端 ----------
 if [ -n "${WEB_DIST:-}" ]; then
   echo "==> 使用本地前端产物: $WEB_DIST"
@@ -145,4 +158,4 @@ tar -czf "$OUT" -C "$STAGE" "$PKG_NAME"
 echo "==> 完成: $OUT"
 echo "==> 大小: $(du -h "$OUT" | cut -f1)"
 echo "==> 清单:"
-tar -tvzf "$OUT" | grep -E 'bin/|start.sh|\.env$|index.html' | head -20
+tar -tvzf "$OUT" | grep -E 'bin/|start.sh|\.env$|index.html' | head -30

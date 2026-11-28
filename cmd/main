@@ -77,6 +77,16 @@ port_open() {
     (exec 3<>"/dev/tcp/127.0.0.1/${SERVICE_PORT}") 2>/dev/null
 }
 
+# 轻量数据库快照：把 reader.db 复制到 PKGVAR 内、data 之外，
+# 供 _heal_data.sh 在 data 目录被重置但 PKGVAR 目标仍在时恢复。
+# 注意：这里只做尽力而为的复制，失败静默；完整数据仍依赖 _heal_data.sh 扫描历史目录。
+snapshot_db() {
+    local db="${DATA_DIR}/reader.db"
+    local snap="${PKGVAR}/.reader.db.snapshot"
+    [ -s "$db" ] || return 0
+    cp -f "$db" "${snap}.tmp" 2>/dev/null && mv -f "${snap}.tmp" "$snap" 2>/dev/null
+}
+
 is_running() {
     [ -f "$PID_FILE" ] || return 1
     local pid
@@ -98,6 +108,13 @@ do_start() {
     # 日志超过 10MB 轮转一次，避免长期运行无限增长
     if [ -f "$LOG_FILE" ] && [ "$(stat -c%s "$LOG_FILE" 2>/dev/null || echo 0)" -gt 10485760 ]; then
         mv -f "$LOG_FILE" "${LOG_FILE}.1" 2>/dev/null || true
+    fi
+    # 数据自愈：安装异常中断导致飞牛重建 PKGVAR 软链接、数据目录变空时，
+    # 从历史 .bak.* 目录自动找回书架/本地书。无数据问题则立即返回、零开销。
+    # 显式传入已解析的 PKGVAR/日志路径，避免与脚本默认值不一致。
+    if [ -f "$(dirname "$0")/_heal_data.sh" ]; then
+        APPNAME="$APPNAME" PKGVAR="$PKGVAR" LOG_FILE="$LOG_FILE" \
+            bash "$(dirname "$0")/_heal_data.sh"
     fi
     export TZ="Asia/Shanghai"
     export SERVER_HOST="0.0.0.0"
@@ -138,7 +155,7 @@ do_start() {
     echo $! > "$PID_FILE"
 
     for ((i = 0; i < 25; i++)); do
-        if port_open; then exit 0; fi
+        if port_open; then snapshot_db; exit 0; fi
         sleep 1
     done
     echo "启动超时，日志: $LOG_FILE" >&2
@@ -158,6 +175,8 @@ do_stop() {
         if kill -0 "$pid" 2>/dev/null; then
             kill -KILL "$pid" 2>/dev/null
         fi
+        # 进程已停、数据落盘，此时快照最一致
+        snapshot_db
     fi
     rm -f "$PID_FILE"
     exit 0

@@ -63,6 +63,7 @@
 ```
 xread-fpk/
 ├── build.sh                  # 主构建脚本（取产物→编译前端→注入配置→组装→打包→校验）
+├── build-all.sh              # 一键四包脚本（all / amd64 / arm64 FPK + WSL2）
 ├── manifest                  # fpk 元数据模板（version/port 由脚本注入）
 ├── ICON.PNG / ICON_256.PNG    # 应用图标
 ├── backend/                  # 后端二进制：amd64/arm64 静态 ELF（默认基线 / fetch 更新）
@@ -95,6 +96,31 @@ xread-fpk/
 
 前置：本地已有 `xread` 与 `xread-kindle` 克隆（默认相对路径 `../xread`、`../kabi-reader`），装有 Node.js / npm / python3。
 
+### 5.0 一键打全部四个包（推荐）
+
+`build-all.sh` 一次执行产出四个同源包（前端/后端完全一致，仅架构与部署形态不同），
+免去分别调用 `build.sh` 三次。版本默认跟随 `xread/frontend/package.json`。
+
+```bash
+./build-all.sh                            # 一键四包（版本自动跟随前端）
+XREAD_VERSION=1.0.48.219 ./build-all.sh   # 指定版本
+./build-all.sh --fetch-backend            # 打包前先拉最新后端二进制
+```
+
+产物（`dist/`）：
+
+| 产物 | 用途 |
+| --- | --- |
+| `xread-native-<版本>.fpk` | 飞牛 fnOS 双架构通用安装包（amd64+arm64） |
+| `xread-native-<版本>-amd64.fpk` | 飞牛 fnOS X86 精简安装包 |
+| `xread-native-<版本>-arm64.fpk` | 飞牛 fnOS ARM 精简安装包 |
+| `xread-wsl2-<版本>.tar.gz` | Win10 + WSL2 开箱即用部署包 |
+
+> 底层仍是 `build.sh`：依次以 `XREAD_ARCH=all/amd64/arm64` 调用三次，
+> 单架构模式复用已编译前端（`SKIP_FE=1`），WSL2 包仅在 all 模式产出一次。
+
+### 5.1 单包构建（build.sh）
+
 ```bash
 # 标准打包（默认版本 1.0.48.69、端口 7777）
 ./build.sh
@@ -121,14 +147,16 @@ SKIP_FE=1 ./build.sh
 SKIP_WSL2=1 ./build.sh
 ```
 
-**产物（每次构建默认同时产出两个同源包，二进制/前端完全一致）：**
+**产物（`build.sh` 每次构建默认同时产出两个同源包，二进制/前端完全一致；`build-all.sh` 产出全部四个）：**
 
 | 产物 | 用途 |
 | --- | --- |
-| `dist/xread-native-<版本>.fpk` | 飞牛 fnOS 原生安装包 |
+| `dist/xread-native-<版本>.fpk` | 飞牛 fnOS 原生安装包（双架构通用） |
+| `dist/xread-native-<版本>-amd64.fpk` | 飞牛 fnOS X86 精简安装包（`XREAD_ARCH=amd64`） |
+| `dist/xread-native-<版本>-arm64.fpk` | 飞牛 fnOS ARM 精简安装包（`XREAD_ARCH=arm64`） |
 | `dist/xread-wsl2-<版本>.tar.gz` | Win10 + WSL2 开箱即用部署包 |
 
-> **双包约定（长期）**：后续每次新版本更新，都必须同时给出 `.fpk` 与 wsl2 `.tar.gz` 两个包。
+> **交付约定（长期）**：后续每次新版本更新，统一用 `build-all.sh` 一次给出通用/AMD64/ARM64 三个 FPK 与 wsl2 `.tar.gz` 共四个包。
 > WSL2 包由 `scripts/build-wsl2-package.sh` 生成，主 `build.sh` 在 FPK 完成后自动调用，
 > 复用同一批 `backend/` 二进制与 `frontend-dist/` 前端，保证两包同源。
 > WSL2 部署/测试文档见 [docs/wsl2/](docs/wsl2/README.md)（deploy / testing / build-package /

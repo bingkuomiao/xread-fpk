@@ -9,7 +9,6 @@
 | Kindle 前端 | [kindle/README.md](kindle/README.md) | Kindle 老浏览器前端的访问方式、部署原理、目录结构与更新方法 |
 | Win10 + WSL2 本地运行 | [wsl2/README.md](wsl2/README.md) | 在 Windows 10 上通过 WSL2 运行 XRead：部署、测试排障、开箱即用部署包制作 |
 | 验证记录 | [验证报告.md](验证报告.md) | 本地端到端构建与验证记录（打包流程固化过程） |
-| 内置 ffmpeg 二进制 | [ffmpeg-binaries.md](ffmpeg-binaries.md) | 两个 ffmpeg 二进制的精确来源（BtbN）、版本、SHA256、获取与放置方法 |
 
 ## Win10 + WSL2 子目录
 

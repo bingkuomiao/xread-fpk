@@ -304,7 +304,6 @@ T6 用本地 HTTP 服务器模拟 GitHub Release，不依赖外网。退出码�
 - [文档中心](docs/README.md) — 全部说明文档的索引
 - [Kindle 支持专文](docs/kindle/README.md) — Kindle 静态前端的访问方式、部署原理与更新方法
 - [验证报告](docs/验证报告.md) — 本地端到端构建与验证记录
-- [内置 ffmpeg 二进制来源](docs/ffmpeg-binaries.md) — BtbN 来源、版本、SHA256、获取与放置方法
 - [Win10 + WSL2 本地运行](docs/wsl2/README.md) — 部署 / 测试 / 开箱即用部署包制作
 - [xread](https://github.com/bingkuomiao/xread) / [xread-kindle](https://github.com/bingkuomiao/xread-kindle) — 两大源码基线
 

@@ -3,6 +3,10 @@ frontend-dist/
 dist/
 *.fpk
 
+# ffmpeg 二进制单个文件超 GitHub 100MB 上限，不进 git 历史；
+# 出包时由 build.sh 就地放置，来源与校验见 xread 源码库 docs/guide/ffmpeg-binaries.md
+backend/ffmpeg/
+
 # 系统/编辑器
 .DS_Store
 *.swp

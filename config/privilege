@@ -3,6 +3,6 @@
     {
         "run-as": "package"
     },
-    "username": "docker-xread",
-    "groupname": "docker-xread"
+    "username": "xread",
+    "groupname": "xread"
 }

@@ -81,9 +81,11 @@ else
   git clone --depth 1 https://github.com/bingkuomiao/xread-kindle.git "$KINDLE_DIR"
 fi
 cp -r "$KINDLE_DIR"/. "$ROOT_DIR/web/dist/xread/"
-# 去掉开发态文件，减小体积
-rm -rf "$ROOT_DIR/web/dist/xread/.git" "$ROOT_DIR/web/dist/xread/.github" \
-       "$ROOT_DIR/web/dist/xread/out" "$ROOT_DIR/web/dist/xread/diagnose.html"
+# 去掉开发态文件并复核无 node_modules（含改名变体）等冗余残留，
+# 避免 cp -r 源目录时混入依赖导致 WSL2 包体积异常膨胀。
+bash "$REPO_ROOT/tools/check-redundancy.sh" "$ROOT_DIR/web/dist/xread" || {
+  echo "ERROR: 打包冗余检查未通过（Kindle 前端目录）" >&2; exit 1;
+}
 
 # ---------- 4. start.sh 与 .env ----------
 cat > "$ROOT_DIR/start.sh" <<'EOF'
@@ -151,6 +153,10 @@ USER_LIMIT=50
 EOF
 
 # ---------- 5. 打包 ----------
+# 打包前全目录复核：任一路径混入冗余（node_modules/.git/out 等）即中止。
+bash "$REPO_ROOT/tools/check-redundancy.sh" "$ROOT_DIR" || {
+  echo "ERROR: 打包冗余检查未通过（全暂存目录）" >&2; exit 1;
+}
 OUT="${WSL2_OUT:-$REPO_ROOT/${PKG_NAME}-${VERSION}.tar.gz}"
 mkdir -p "$(dirname "$OUT")"
 tar -czf "$OUT" -C "$STAGE" "$PKG_NAME"

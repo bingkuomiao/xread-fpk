@@ -168,8 +168,10 @@ cp -a "$FE_DIST/." "$STAGE/app/web/dist/"
 # 说明：不再额外复制一份到 app/kindle/。那份是构建中间态，启动脚本与后端都不引用，
 # 完整源码仍保留在 xread-kindle 仓库，删掉可省约 7MB 冗余。
 cp -a "$KINDLE_SRC/." "$STAGE/app/web/dist/xread/"
-# 去掉 kindle 源仓库自带的 .git 等无关文件
-rm -rf "$STAGE/app/web/dist/xread/.git" "$STAGE/app/web/dist/xread/out"
+# 去掉 kindle 源仓库自带的 .git/out 等开发态文件，并复核无 node_modules
+# 等冗余残留（cp -a 源目录时可能混入，曾导致包体积异常膨胀）。
+bash "$ROOT/tools/check-redundancy.sh" "$STAGE/app/web/dist/xread" \
+    || die "打包冗余检查未通过（Kindle 前端目录）"
 # BUILD_INFO（溯源）
 if [ "$FETCH_BACKEND" = 1 ]; then
     BACKEND_SRC="xread@backend-latest Release (SHA256 verified)"
@@ -187,6 +189,9 @@ BUILD_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 VERSION=$VERSION
 EOF
 cp "$STAGE/BUILD_INFO" "$STAGE/app/BUILD_INFO"
+# 全暂存目录复核：任一复制路径混入 node_modules（含改名变体）/.git/out 等冗余即中止。
+bash "$ROOT/tools/check-redundancy.sh" "$STAGE" \
+    || die "打包冗余检查未通过（全暂存目录）"
 log "组装完成：$(find "$STAGE" -type f | wc -l) 个文件"
 
 # ---------- 4. 注入端口 / 版本 ----------

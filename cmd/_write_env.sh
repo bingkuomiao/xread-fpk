@@ -27,6 +27,22 @@ test_source_timeout() {
     printf '%s' "$v"
 }
 
+# 本地备份目录：仅允许绝对路径（以 / 开头）。保留中文等非 ASCII 字符（飞牛共享文件夹常见中文名），
+# 但剔除 shell 元字符与控制字符，并禁止 .. 段穿越。留空表示使用默认（应用数据目录内的 local-backups）。
+backup_dir() {
+    local v="${1}"
+    v="$(printf '%s' "$v" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+    [ -z "$v" ] && { printf '%s' ""; return; }
+    case "$v" in
+        /*) ;; *) printf '%s' ""; return ;;
+    esac
+    case "/$v/" in
+        *"/../"*) printf '%s' ""; return ;;
+    esac
+    # 删除控制字符及 shell 危险元字符（保留 / 字母数字 下划线 点 连字符 与所有非 ASCII）
+    printf '%s' "$v" | LC_ALL=C tr -d '\000-\037' | tr -d ';|&$`"'"'"'<>(){}[]!*?~\n\r'
+}
+
 LOG_LEVEL_V=$(clean "$(level "${wizard_log_level:-info}")")
 SECURE_V=$(clean "$(bool "${wizard_secure:-true}" true)")
 PUBLIC_READ_V=$(clean "$(bool "${wizard_public_read:-false}" false)")
@@ -35,6 +51,7 @@ USER_LIMIT_V=$(clean "$(num "${wizard_user_limit:-5}" 5)")
 TIMEOUT_V=$(clean "$(num "${wizard_timeout:-30}" 30)")
 CACHE_CONCURRENCY_V=$(concurrency "${wizard_cache_concurrency:-4}")
 TEST_SOURCE_TIMEOUT_V=$(test_source_timeout "${wizard_test_source_timeout:-60}")
+BACKUP_DIR_V=$(backup_dir "${wizard_backup_dir:-}")
 
 {
     echo "LOG_LEVEL=\"${LOG_LEVEL_V}\""
@@ -45,4 +62,5 @@ TEST_SOURCE_TIMEOUT_V=$(test_source_timeout "${wizard_test_source_timeout:-60}")
     echo "REQUEST_TIMEOUT_SECS=\"${TIMEOUT_V}\""
     echo "CACHE_CONCURRENCY=\"${CACHE_CONCURRENCY_V}\""
     echo "TEST_SOURCE_TIMEOUT_SECS=\"${TEST_SOURCE_TIMEOUT_V}\""
+    echo "BACKUP_DIR=\"${BACKUP_DIR_V}\""
 } > "$ENV_FILE"

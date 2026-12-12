@@ -69,6 +69,7 @@ xread-fpk/
 ├── backend/                  # 后端二进制：amd64/arm64 静态 ELF（默认基线 / fetch 更新）
 │   ├── xread-amd64
 │   ├── xread-arm64
+│   ├── ffmpeg/               # 内置 ffmpeg（ffmpeg-amd64 / ffmpeg-arm64），build.sh 复制到产物 bin/
 │   └── SHA256SUMS            # fetch-backend 生成
 ├── cmd/ config/ wizard/      # fnOS 打包壳（安装/配置回调、权限、安装向导）
 ├── tools/
@@ -174,6 +175,7 @@ SKIP_WSL2=1 ./build.sh
 4. **组装**：
    - 壳文件：`manifest` / ICON / `cmd/` / `config/` / `wizard/`
    - 后端：`backend/xread-{amd64,arm64}` → `app/bin/`
+   - 内置 ffmpeg：`backend/ffmpeg/ffmpeg-{amd64,arm64}` → `app/bin/`（缺失时告警降级，视频下载转码依赖系统 ffmpeg）。**二进制获取优先从资料库 `XRead3 / xread-ffmpeg` 取归档副本，不要先跑去 GitHub 下**，来源与校验详见 `../xread/docs/guide/ffmpeg-binaries.md`
    - Vue3 前端：`frontend-dist/` → `app/web/dist/`
    - Kindle 前端：`xread-kindle/` → 只挂到 `app/web/dist/xread/` 子路径（不额外复制 `app/kindle/`，省约 7MB）
 5. **参数注入**：版本写入 `manifest`，端口写入 `manifest` / `app/ui/config` / `cmd/main`。

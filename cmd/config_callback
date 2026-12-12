@@ -1,4 +1,6 @@
 #!/bin/bash
-# 配置向导提交后重写配置；改动在应用重启后生效
+# 配置向导提交后：这是用户主动改配置，强制覆盖权威副本；改动在应用重启后生效。
+# install/upgrade 回调不设该变量，走「存在则保留」，避免重装/升级丢失参数。
+export XREAD_ENV_FORCE=1
 . "$(cd "$(dirname "$0")" && pwd)/_write_env.sh" || exit 0
 exit 0

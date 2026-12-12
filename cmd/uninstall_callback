@@ -1,4 +1,4 @@
 #!/bin/bash
-### 卸载后回调：用户数据保留在 /var/apps/xread/var/data
-
+# 卸载后回调：不主动删除数据目录，用户重装后配置（xread.env）、书架与账号均可保留。
+# 若需彻底清除，飞牛应用中心的「卸载并删除数据」或手动清理 TRIM_PKGVAR/TRIM_PKGETC。
 exit 0

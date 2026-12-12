@@ -14,6 +14,7 @@
 #   T10 后端二进制     双架构静态 ELF、可执行
 #   T11 kindle 兼容性  调用 tests/kindle-compat.sh（ES5/UA/对接契约/配置/版本自洽）
 #   T12 后端二进制新鲜度  backend 二进制含源码全部路由（防止误用旧二进制导致接口 404）
+#   T13 配置持久化        卸载重装保留参数（首次写入/重装保留/主动覆盖/老安装迁移）
 #
 # 用法：bash tests/run-tests.sh
 # 退出码：0 全部通过；1 有失败。
@@ -315,6 +316,24 @@ PY
     fi
 else
     bad "缺少 tests/backend-freshness.sh"
+fi
+
+# ---------- T13 配置持久化 ----------
+sec "T13 配置持久化（卸载重装不丢参数）"
+if bash -n cmd/_write_env.sh 2>/dev/null; then
+    if [ -f tests/config-persist.sh ]; then
+        CP_OUT=$(bash tests/config-persist.sh 2>&1); CP_RC=$?
+        if [ $CP_RC -eq 0 ]; then
+            ok "配置持久化：首次写入/重装保留/主动覆盖/老安装迁移/main 读取优先级"
+        else
+            bad "配置持久化测试失败"
+            echo "$CP_OUT" | sed 's/^/       /'
+        fi
+    else
+        bad "缺少 tests/config-persist.sh"
+    fi
+else
+    bad "cmd/_write_env.sh 语法"
 fi
 
 # ---------- 汇总 ----------

@@ -1,5 +1,5 @@
 #!/bin/bash
-# 安装后：落盘向导配置，并预建数据目录
+# 安装后：首次安装落盘向导配置；重装时保留已有配置（存在则保留），并预建数据目录
 . "$(cd "$(dirname "$0")" && pwd)/_write_env.sh" || exit 0
 
 PKGVAR="${TRIM_PKGVAR:-/var/apps/xread/var}"

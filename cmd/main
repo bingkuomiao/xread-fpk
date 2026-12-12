@@ -12,7 +12,10 @@ PKGETC="${TRIM_PKGETC:-/var/apps/${APPNAME}/etc}"
 DATA_DIR="${PKGVAR}/data"
 PID_FILE="${PKGVAR}/xread.pid"
 LOG_FILE="${PKGVAR}/xread.log"
-ENV_FILE="${PKGETC}/xread.env"
+# 配置权威副本在数据目录（随书架/账号保留，卸载重装不丢）；兼容旧位置 PKGETC。
+ENV_FILE="${PKGVAR}/xread.env"
+LEGACY_ENV_FILE="${PKGETC}/xread.env"
+[ ! -f "$ENV_FILE" ] && [ -f "$LEGACY_ENV_FILE" ] && ENV_FILE="$LEGACY_ENV_FILE"
 WEB_ROOT="${APPDEST}/web/dist"
 
 case "$(uname -m)" in
